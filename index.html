@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Plane Shooter</title>
+  <style>
+    body {
+      margin: 0;
+      background: black;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="1000" height="600"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+let gameState = "title";
+
+// PLAYER
+const plane = {
+  x: 500,
+  y: 450,
+  size: 25,
+  speed: 5,
+  lives: 3
+};
+
+const missiles = [];
+const enemies = [];
+const keys = {};
+
+let score = 0;
+let bgOffset = 0;
+let startTime = Date.now();
+
+// SHOOT COOLDOWN
+let lastShotTime = 0;
+const SHOT_DELAY = 1000; // 1 second
+
+// ---------- BACKGROUND ----------
+function drawBackground() {
+  const elapsed = (Date.now() - startTime) / 60000;
+  const t = elapsed % 1;
+
+  const r = Math.floor(135 * (1 - t) + 20 * t);
+  const g = Math.floor(206 * (1 - t) + 20 * t);
+  const b = Math.floor(235 * (1 - t) + 60 * t);
+
+  ctx.fillStyle = `rgb(${r},${g},${b})`;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = "white";
+  for (let i = 0; i < 15; i++) {
+    let x = (i * 200 + bgOffset) % canvas.width;
+    let y = (i * 40) % 300;
+    ctx.fillRect(x, y, 120, 30);
+  }
+  bgOffset -= 1;
+}
+
+// ---------- DRAW PLANES ----------
+function drawPlayer() {
+  ctx.fillStyle = "green";
+  ctx.beginPath();
+  ctx.moveTo(plane.x, plane.y);
+  ctx.lineTo(plane.x - plane.size, plane.y + plane.size * 2);
+  ctx.lineTo(plane.x + plane.size, plane.y + plane.size * 2);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawEnemy(e) {
+  ctx.fillStyle = "black";
+  ctx.beginPath();
+  ctx.moveTo(e.x, e.y);
+  ctx.lineTo(e.x - e.size, e.y - e.size * 2);
+  ctx.lineTo(e.x + e.size, e.y - e.size * 2);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// ---------- MISSILES ----------
+function drawMissiles() {
+  ctx.fillStyle = "red";
+  missiles.forEach(m => ctx.fillRect(m.x, m.y, 6, 12));
+}
+
+// ---------- HUD ----------
+function drawHUD() {
+  ctx.fillStyle = "black";
+  ctx.font = "20px Arial";
+  ctx.fillText("Lives: " + plane.lives, 20, 30);
+  ctx.fillText("Score: " + score, 880, 30);
+}
+
+// ---------- TITLE ----------
+function drawTitle() {
+  drawBackground();
+  ctx.fillStyle = "black";
+  ctx.font = "50px Arial";
+  ctx.fillText("PLANE SHOOTER", 330, 200);
+
+  ctx.font = "22px Arial";
+  ctx.fillText("Arrow Keys = Move", 400, 260);
+  ctx.fillText("W A S D = Shoot (1s delay)", 350, 300);
+  ctx.fillText("Press ENTER to Start", 370, 360);
+}
+
+// ---------- ENEMY ----------
+function spawnEnemy() {
+  enemies.push({
+    x: Math.random() * (canvas.width - 40) + 20,
+    y: -20,
+    size: 20,
+    speed: 2
+  });
+}
+
+// ---------- UPDATE ----------
+function update() {
+  if (gameState !== "playing") return;
+
+  if (keys["ArrowLeft"] && plane.x > 20) plane.x -= plane.speed;
+  if (keys["ArrowRight"] && plane.x < canvas.width - 20) plane.x += plane.speed;
+  if (keys["ArrowUp"] && plane.y > 20) plane.y -= plane.speed;
+  if (keys["ArrowDown"] && plane.y < canvas.height - 60) plane.y += plane.speed;
+
+  missiles.forEach((m, i) => {
+    m.x += m.vx;
+    m.y += m.vy;
+    if (m.x < 0 || m.x > canvas.width || m.y < 0 || m.y > canvas.height) {
+      missiles.splice(i, 1);
+    }
+  });
+
+  enemies.forEach((e, i) => {
+    e.y += e.speed;
+
+    if (Math.abs(e.x - plane.x) < 20 && Math.abs(e.y - plane.y) < 40) {
+      plane.lives--;
+      enemies.splice(i, 1);
+      if (plane.lives <= 0) gameState = "gameover";
+    }
+
+    missiles.forEach((m, mi) => {
+      if (Math.abs(m.x - e.x) < 20 && Math.abs(m.y - e.y) < 20) {
+        enemies.splice(i, 1);
+        missiles.splice(mi, 1);
+        score += 10;
+      }
+    });
+  });
+}
+
+// ---------- DRAW ----------
+function draw() {
+  if (gameState === "title") {
+    drawTitle();
+    return;
+  }
+
+  drawBackground();
+  drawPlayer();
+  drawMissiles();
+  enemies.forEach(drawEnemy);
+  drawHUD();
+
+  if (gameState === "gameover") {
+    ctx.fillStyle = "red";
+    ctx.font = "50px Arial";
+    ctx.fillText("GAME OVER", 360, 300);
+  }
+}
+
+// ---------- LOOP ----------
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// ---------- INPUT ----------
+document.addEventListener("keydown", e => {
+  keys[e.key] = true;
+
+  if (gameState === "title" && e.key === "Enter") {
+    gameState = "playing";
+    startTime = Date.now();
+  }
+
+  const now = Date.now();
+  if (gameState === "playing" && now - lastShotTime >= SHOT_DELAY) {
+    if (e.key === "w") missiles.push({ x: plane.x, y: plane.y, vx: 0, vy: -7 });
+    if (e.key === "a") missiles.push({ x: plane.x, y: plane.y, vx: -7, vy: 0 });
+    if (e.key === "s") missiles.push({ x: plane.x, y: plane.y, vx: 0, vy: 7 });
+    if (e.key === "d") missiles.push({ x: plane.x, y: plane.y, vx: 7, vy: 0 });
+
+    if ("wasd".includes(e.key)) lastShotTime = now;
+  }
+});
+
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+setInterval(spawnEnemy, 1500);
+loop();
+</script>
+</body>
+</html>
